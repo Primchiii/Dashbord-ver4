@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoring Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap');
+        :root {
+            --darkest-blue: #021024; --dark-blue: #052659; --medium-blue: #5483B3;
+            --light-blue: #7DA0CA; --text-light-blue: #E0F2F7; --text-dark-blue: #1A365D;
+            --bg-light-blue: #F7FAFC; --border-grey: #e2e8f0;
+        }
+        body { font-family: 'Roboto', sans-serif; background-color: var(--bg-light-blue); display: flex; min-height: 100vh; color: var(--text-dark-blue); }
+        
+        /* ✨ [CSS UPDATE] 1. เพิ่ม transition และ overflow */
+        .sidebar { 
+            width: 250px; 
+            background-color: var(--darkest-blue); 
+            padding: 2rem 1.5rem; 
+            box-shadow: 4px 0 10px rgba(0,0,0,0.1); 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            flex-shrink: 0;
+            transition: width 0.3s ease-in-out; /* ทำให้การย่อ-ขยายสมูท */
+            overflow: hidden; /* ซ่อนเนื้อหาเมื่อถูกย่อ */
+            white-space: nowrap; /* ป้องกันข้อความตกบรรทัดตอนย่อ */
+        }
+        
+        /* ✨ [CSS UPDATE] 2. สร้าง state ตอน sidebar ถูกพับ */
+        .sidebar.collapsed {
+            width: 0;
+            padding-left: 0;
+            padding-right: 0;
+        }
+
+        .sidebar-header { text-align: center; color: var(--text-light-blue); }
+        .sidebar-header img { width: 150px; height: 150px; margin-bottom: 1rem; object-fit: contain; }
+        .sidebar-header h2 { font-size: 1.35rem; font-weight: 700; }
+        .sidebar-header p { font-size: 0.9rem; color: var(--light-blue); }
+        .sidebar-nav a { display: flex; align-items: center; padding: 0.75rem 1rem; margin: 0.5rem 0; border-radius: 0.5rem; color: var(--text-light-blue); text-decoration: none; transition: all 0.2s ease; font-weight: 500; }
+        .sidebar-nav a:hover { background-color: var(--dark-blue); }
+        .sidebar-nav a.active { background-color: var(--medium-blue); color: #ffffff; }
+        .sidebar-nav a svg { margin-right: 1rem; width: 20px; height: 20px; flex-shrink: 0; }
+        .content-area { flex-grow: 1; padding: 2.5rem; overflow-y: auto; }
+        .dashboard-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: 2rem; gap: 1.5rem; }
+        .dashboard-header h1 { font-size: 1.8rem; font-weight: 700; color: var(--dark-blue); }
+        .card { background-color: #ffffff; border-radius: 0.75rem; box-shadow: 0 4px 12px rgba(0,0,0,0.05); padding: 1.5rem; }
+        
+        .gauge-card {
+            border-radius: 1rem; padding: 1.5rem; color: white;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            box-shadow: 0 6px 16px rgba(0,0,0,0.1); min-height: 250px; gap: 0.75rem;
+        }
+        .gauge-card .title { font-size: 1rem; font-weight: 500; opacity: 0.9; margin-bottom: 0.5rem; }
+        .gauge-card .gauge-container {
+            width: 100%; height: 120px; margin: 0.5rem 0;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .gauge-card .value-display { font-size: 2rem; font-weight: 700; }
+        .gauge-card .unit { font-size: 1rem; opacity: 0.8; margin-left: 0.25rem; }
+        .gauge-card-1 { background: linear-gradient(135deg, #052659, #5483B3); }
+        .gauge-card-2 { background: linear-gradient(135deg, #5483B3, #7DA0CA); }
+        .gauge-card-3 { background: linear-gradient(135deg, #7DA0CA, #C1E8FF); }
+        .gauge-card-4 { background: linear-gradient(135deg, #021024, #052659); }
+        .station-switcher { font-weight: 500; border: 1px solid var(--border-grey); color: var(--text-dark-blue); transition: all 0.2s ease; }
+        .station-switcher.active { background-color: var(--dark-blue); color: white; border-color: var(--dark-blue); }
+        .live-status { display: flex; align-items: center; padding: 0.5rem 1rem; background-color: #E6F7ED; border-radius: 0.5rem; color: #4CAF50; font-weight: 500; flex-shrink: 0; }
+        .live-status .dot { width: 8px; height: 8px; border-radius: 50%; background-color: #4CAF50; margin-right: 0.5rem; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+        /* รูปภาพสำหรับ Rain Card */
+.env-card-rain {
+    background-image: linear-gradient(rgba(10, 25, 47, 0.65), rgba(10, 25, 47, 0.65)), url('1.png');
+    background-size: cover; background-position: center;
+}
+
+/* รูปภาพสำหรับ Temperature Card */
+.env-card-temp {
+    background-image: linear-gradient(rgba(10, 25, 47, 0.65), rgba(10, 25, 47, 0.65)), url('2.png');
+    background-size: cover; background-position: center;
+}
+
+/* รูปภาพสำหรับ Humidity Card */
+.env-card-humidity {
+    background-image: linear-gradient(rgba(10, 25, 47, 0.65), rgba(10, 25, 47, 0.65)), url('3.png');
+    background-size: cover; background-position: center;
+}
+
+/* รูปภาพสำหรับ Lux Card */
+.env-card-lux {
+    background-image: linear-gradient(rgba(10, 25, 47, 0.65), rgba(10, 25, 47, 0.65)), url('4.png');
+    background-size: cover; background-position: center;
+}
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+       <div class="sidebar-header">
+            <img src="rid-logo-4-th-removebg-preview.png" alt="กรมชลประทาน" onerror="this.src='https://via.placeholder.com/100x100?text=Logo'; this.alt='กรมชลประทาน';">
+            <h2>กรมชลประทาน</h2>
+            <p>ฝ่ายจัดสรรน้ำที่ 2</p>
+        </div>
+        <!-- <nav class="sidebar-nav">
+            <a href="#" class="active">
+                <svg fill="currentColor" viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+                <span>Dashboard</span>
+            </a>
+        </nav> -->
+    </div>
+
+    <div class="content-area">
+        <header class="dashboard-header">
+            <div class="flex items-center gap-4">
+                <button id="menu-toggle" class="p-2 rounded-md hover:bg-gray-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                    </svg>
+                </button>
+                <div class="flex-grow">
+                    <h1 id="dashboard-title">Dashboard</h1>
+                    <div class="flex items-center space-x-4 mt-2">
+                        <img src="location.png" alt="Location" class="w-5 h-5">
+                        <span class="text-gray-900">สถานี: <span id="station-name" class="font-medium">...</span></span>
+                        <div class="flex space-x-2">
+                            <button class="station-switcher active px-4 py-1 text-sm rounded-full" data-station="1">เครื่องที่ 1</button>
+                            <button class="station-switcher px-4 py-1 text-sm rounded-full" data-station="2">เครื่องที่ 2</button>
+                            <button class="station-switcher px-4 py-1 text-sm rounded-full" data-station="3">สถานีตรวจวัดสภาพอากาศ</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- <div class="live-status"> -->
+                <!-- <div class="dot"></div>
+                Live Data -->
+                <a href="https://docs.google.com/spreadsheets/d/1pwGDsko93igDVqMtntegCyvln2NvmM-3Qvs7-ONou9U/edit?gid=354363530#gid=354363530" target ="_blank" id="downloadExcelLink" style="display: inline-block; padding: 10px 20px; background-color: #217346; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;">
+    ดาวน์โหลดไฟล์ Excel
+</a>
+            <!-- </div> -->
+        </header>
+
+        <div class="flex items-center space-x-4 mb-6">
+            <img src="calendar.png" alt="Calendar" class="w-5 h-5">
+            <span>Date&Time Updated: <span id="lastUpdated" class="font-medium">-</span></span> 
+        </div>
+        
+        <div id="waterQualityGauges" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+            <div class="gauge-card gauge-card-1"><div class="title">Temperature</div><div id="wq_temp_gauge" class="gauge-container"></div><div><span id="wq-temp-value" class="value-display">...</span><span class="unit">°C</span></div></div>
+            <div class="gauge-card gauge-card-2"><div class="title">pH Level</div><div id="ph_gauge" class="gauge-container"></div><div><span id="ph-value" class="value-display">...</span><span class="unit">pH</span></div></div>
+            <div class="gauge-card gauge-card-3"><div class="title">EC</div><div id="ec_gauge" class="gauge-container"></div><div><span id="ec-value" class="value-display">...</span><span class="unit">mS/cm</span></div></div>
+            <div class="gauge-card gauge-card-4"><div class="title">TDS</div><div id="tds_gauge" class="gauge-container"></div><div><span id="tds-value" class="value-display">...</span><span class="unit">g/L</span></div></div>
+        </div>
+
+        <div id="environmentalGauges" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6" style="display: none;">
+    <div class="gauge-card env-card-rain"><div class="title">Rain</div><div id="rain_gauge" class="gauge-container"></div><div><span id="rain-value" class="value-display">...</span><span class="unit">mm</span></div></div>
+    <div class="gauge-card env-card-temp"><div class="title">Temperature</div><div id="env_temp_gauge" class="gauge-container"></div><div><span id="env-temp-value" class="value-display">...</span><span class="unit">°C</span></div></div>
+    <div class="gauge-card env-card-humidity"><div class="title">Humidity</div><div id="humidity_gauge" class="gauge-container"></div><div><span id="humidity-value" class="value-display">...</span><span class="unit">%</span></div></div>
+    <div class="gauge-card env-card-lux"><div class="title">Lux</div><div id="lux_gauge" class="gauge-container"></div><div><span id="lux-value" class="value-display">...</span><span class="unit">lux</span></div></div>
+    </div>
+
+        <div class="card">
+            <h3 id="chart-title" class="text-lg font-medium text-gray-800 mb-4">Data Trend</h3>
+            <div id="line_chart_div" style="width: 100%; height: 350px;"></div>
+        </div>
+    </div>
+    
+<script>
+    const stations = {
+        '1': {
+            name: 'สมุทรสาคร (1)',
+            apiUrl: 'https://script.googleusercontent.com/macros/echo?user_content_key=AehSKLgM60O4h5lVoFOPeqGBQ5YMbF6rwXI5pAuFHPqGpN3QbVG7yCEJ8jHKTp2hIDRl7wZxo3M4USzmlkk41yWjuYw8nqNEPIVUctSSHIhlJOe5BJhfExcFtiTgRWc_1BI_HKGUttPKYZdifSIwkoexpsoymLQV3uPvPaD4ABnlA-FR0uStmsd8YHw6NXJFeodxHcRUL605ZcyttHDgdAi_T9r_lk4dMIaEQPkteNBgE2ZnDV6yM6NxOKypaeSXiPiLS2H6MDUNHje_3GLTZvRMn_Dxr7IX3w&lib=MdnI0K-g-wDL2q8u48BUV2LYH_P9X5Rf1',
+            dataType: 'waterQuality'
+        },
+        '2': {
+            name: 'สมุทรสาคร (2)',
+            apiUrl: 'https://script.googleusercontent.com/macros/echo?user_content_key=AehSKLhUtki7Uhu6XYv8GYZLnpm-zeiEUHjZMTXMueTGY5ZFMjLaBKYmq2YrBHU60arF3Wjm2dN_bhV1YAd2dov9JTHNeCbhykzYVNV2ftHXBMvL-JfccbAss8FGEUN4e3elJs6yzJzak1U_skikqbVtO2I_KGT_Na_oa37zhoUIzNxG3wtuhiDaOuPf4wYfKIp2Toh_1F5CaXR9nzeQkax5nhAVqInbPiehUkcZyI2mN6V0hfxMXzmrTm9YmbhVEEpM5JE7bgZKRBeVqVVtDLV5BMMItDUvPg&lib=MdnI0K-g-wDL2q8u48BUV2LYH_P9X5Rf1',
+            dataType: 'waterQuality'
+        },
+        '3': {
+            name: 'สุมทรสาคร',
+            apiUrl: 'https://script.googleusercontent.com/macros/echo?user_content_key=AehSKLgOtEBDN_XckOVb5wA9dws6oi8CBCs573sR2gpniSXqNIF0U3yIwJtBDyONGAdYZ9DIk7CImcGcX8zksZAUd2MeaZU2gFItv5fBfVTn-j6aazFaWlLi3vf51ov6AbCUnbspleUopuzjjync1qQEsuFW1j8Ox5t6FwqLU9d9YajhxXQ5Q4MRkupy3ZY3QrS3HpdNvyKFON9gbZZXEap57PzNlre8_VMl-sXiE94hF2macaXZfOtutf4cVnEykutFecJVsSi3g4oIKo0zoCVBvXtBZA5z-A&lib=MdnI0K-g-wDL2q8u48BUV2LYH_P9X5Rf1',
+            dataType: 'environmental'
+        }
+    };
+    let currentStationId = '1';
+    let gauges = {};
+    const gaugeOptions = { width: null, height: null, minorTicks: 5, animation: { duration: 800, easing: 'out' } };
+
+    google.charts.load('current', {'packages':['gauge', 'corechart']});
+    google.charts.setOnLoadCallback(() => {
+        initializeGauges();
+        setupSwitcher();
+        setupMenuToggle(); // ✨ [JS UPDATE] 2. เรียกใช้ฟังก์ชันที่สร้างขึ้น
+        fetchSensorData();
+    });
+    
+    // ✨ [JS UPDATE] 1. สร้างฟังก์ชันสำหรับปุ่ม Hamburger
+    function setupMenuToggle() {
+        const menuToggle = document.getElementById('menu-toggle');
+        const sidebar = document.querySelector('.sidebar');
+        if (menuToggle && sidebar) {
+            menuToggle.addEventListener('click', () => {
+                sidebar.classList.toggle('collapsed');
+            });
+        }
+    }
+
+    function initializeGauges() {
+        gauges.wqTemp = new google.visualization.Gauge(document.getElementById('wq_temp_gauge'));
+        gauges.ph = new google.visualization.Gauge(document.getElementById('ph_gauge'));
+        gauges.ec = new google.visualization.Gauge(document.getElementById('ec_gauge'));
+        gauges.tds = new google.visualization.Gauge(document.getElementById('tds_gauge'));
+        gauges.rain = new google.visualization.Gauge(document.getElementById('rain_gauge'));
+        gauges.envTemp = new google.visualization.Gauge(document.getElementById('env_temp_gauge'));
+        gauges.humidity = new google.visualization.Gauge(document.getElementById('humidity_gauge'));
+        gauges.lux = new google.visualization.Gauge(document.getElementById('lux_gauge'));
+    }
+
+    function parseRecordDate(record) {
+        if (!record) return null;
+        try {
+            const dateTimeString = record.datetime || `${record.date} ${record.time}`;
+            const [datePart, timePart] = dateTimeString.split(/,?\s+/);
+            const [day, month, year] = datePart.split('/');
+            const [hour, minute, second] = timePart.split(':');
+            const d = new Date(year, month - 1, day, hour, minute, second || 0);
+            return isNaN(d.getTime()) ? null : d;
+        } catch(e) {
+            return null;
+        }
+    }
+
+    function updateUI(apiData, stationType) {
+        if (!apiData || !apiData.data || apiData.data.length === 0) {
+            throw new Error("No valid data records found.");
+        }
+        const latestRecord = apiData.data[0];
+
+        if (stationType === 'waterQuality') {
+            updateWaterQualityUI(latestRecord);
+        } else {
+            updateEnvironmentalUI(latestRecord);
+        }
+        drawChart(apiData.data, stationType);
+        setTimestamp(latestRecord);
+    }
+
+    function updateWaterQualityUI(data) {
+        const temp = data.temp ?? 0, ph = data.ph ?? 0, ec = data.ec ?? 0, tds = data.tds ?? 0;
+        document.getElementById('wq-temp-value').textContent = data.temp?.toFixed(1) ?? 'N/A';
+        document.getElementById('ph-value').textContent = data.ph?.toFixed(1) ?? 'N/A';
+        document.getElementById('ec-value').textContent = data.ec?.toFixed(2) ?? 'N/A';
+        document.getElementById('tds-value').textContent = data.tds?.toFixed(2) ?? 'N/A';
+        gauges.wqTemp.draw(google.visualization.arrayToDataTable([['Label', 'Value'],['', temp]]), {...gaugeOptions, min:0, max:50, greenFrom:0, greenTo:30, yellowFrom:30, yellowTo:40, redFrom:40, redTo:50});
+        gauges.ph.draw(google.visualization.arrayToDataTable([['Label', 'Value'],['', ph]]), {...gaugeOptions, min:0, max:14, redFrom:0, redTo:6, yellowFrom:6, yellowTo:6.5, greenFrom:6.5, greenTo:14});
+        gauges.ec.draw(google.visualization.arrayToDataTable([['Label', 'Value'],['', ec]]), {...gaugeOptions, min:0, max:2, greenFrom:0, greenTo:1, yellowFrom:1, yellowTo:1.5, redFrom:1.5, redTo:2});
+        gauges.tds.draw(google.visualization.arrayToDataTable([['Label', 'Value'],['', tds]]), {...gaugeOptions, min:0, max:1.5, greenFrom:0, greenTo:0.8, yellowFrom:0.8, yellowTo:1.2, redFrom:1.2, redTo:1.5});
+    }
+
+    function updateEnvironmentalUI(data) {
+        const rain = data.rain ?? 0, temp = data.temperature ?? 0, humidity = data.humidity ?? 0, lux = data.lux ?? 0;
+        document.getElementById('rain-value').textContent = data.rain?.toFixed(2) ?? 'N/A';
+        document.getElementById('env-temp-value').textContent = data.temperature?.toFixed(1) ?? 'N/A';
+        document.getElementById('humidity-value').textContent = data.humidity?.toFixed(1) ?? 'N/A';
+        document.getElementById('lux-value').textContent = data.lux?.toString() ?? 'N/A';
+        gauges.rain.draw(google.visualization.arrayToDataTable([['Label', 'Value'],['', rain]]), {...gaugeOptions, min:0, max:50, redFrom:10, redTo:50, yellowFrom:1, yellowTo:10, greenFrom:0, greenTo:1});
+        gauges.envTemp.draw(google.visualization.arrayToDataTable([['Label', 'Value'],['', temp]]), {...gaugeOptions, min:0, max:50, redFrom:40, redTo:50, yellowFrom:35, yellowTo:40, greenFrom:0, greenTo:35});
+        gauges.humidity.draw(google.visualization.arrayToDataTable([['Label', 'Value'],['', humidity]]), {...gaugeOptions, min:0, max:100, redFrom:90, redTo:100, yellowFrom:70, yellowTo:90, greenFrom:0, greenTo:70});
+        gauges.lux.draw(google.visualization.arrayToDataTable([['Label', 'Value'],['', lux]]), {...gaugeOptions, min:0, max:120000, redFrom:100000, redTo:120000, yellowFrom:80000, yellowTo:100000, greenFrom:0, greenTo:80000});
+    }
+
+    function drawChart(apiData, stationType) {
+        const dataTable = new google.visualization.DataTable();
+        dataTable.addColumn('datetime', 'Time');
+        const isWater = stationType === 'waterQuality';
+        const cols = isWater ? ['Temperature', 'pH', 'EC', 'TDS'] : ['Rain', 'Temperature', 'Humidity'];
+        cols.forEach(col => dataTable.addColumn('number', col));
+
+        const rows = apiData.map(record => {
+            const date = parseRecordDate(record);
+            if (!date) return null;
+            const values = isWater ? [record.temp, record.ph, record.ec, record.tds] : [record.rain, record.temperature, record.humidity];
+            return [date, ...values.map(v => v ?? null)];
+        }).filter(Boolean).reverse();
+        dataTable.addRows(rows);
+
+        const options = {
+            curveType: 'function', legend: { position: 'bottom' },
+            chartArea: { left: 60, right: 20, top: 20, bottom: 50 },
+            backgroundColor: 'transparent', lineWidth: 2, pointSize: 4,
+            hAxis: { format: 'HH:mm\ndd/MM', textStyle: { fontSize: 11 },direction: -1 },
+            vAxes: { 0: { title: isWater ? 'Temp / pH' : 'Value' }, 1: { title: isWater ? 'EC / TDS' : 'Lux', gridlines: { color: 'transparent' } } },
+            series: { 0:{targetAxisIndex:0}, 1:{targetAxisIndex:0}, 2:{targetAxisIndex:1}, 3:{targetAxisIndex:1} },
+            colors: ['#052659', '#5483B3', '#7DA0CA', '#021024']
+        };
+        const chart = new google.visualization.LineChart(document.getElementById('line_chart_div'));
+        chart.draw(dataTable, options);
+    }
+    
+    function setTimestamp(record) {
+        const datetimeString = record.datetime || `${record.date} ${record.time}`;
+        document.getElementById('lastUpdated').textContent = datetimeString.replace(',', '');
+    }
+    
+    function resetDisplayToLoading() {
+        document.querySelectorAll('.value-display').forEach(el => el.textContent = '...');
+        document.getElementById('lastUpdated').textContent = '-';
+        document.getElementById('line_chart_div').innerHTML = `<div class="flex items-center justify-center h-full text-gray-500">Loading chart data...</div>`;
+    }
+
+    async function fetchSensorData() {
+        const stationInfo = stations[currentStationId];
+        document.getElementById('station-name').textContent = stationInfo.name;
+        
+        const isWaterQuality = stationInfo.dataType === 'waterQuality';
+        document.getElementById('dashboard-title').textContent = isWaterQuality ? 'Water Quality Dashboard' : 'Environmental Dashboard';
+        document.getElementById('chart-title').textContent = isWaterQuality ? 'Water Quality Trend' : 'Environmental Data Trend';
+        document.getElementById('waterQualityGauges').style.display = isWaterQuality ? 'grid' : 'none';
+        document.getElementById('environmentalGauges').style.display = isWaterQuality ? 'none' : 'grid';
+
+        try {
+            const response = await fetch(stationInfo.apiUrl);
+            if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+            const apiData = await response.json();
+            if (!apiData.ok) throw new Error(apiData.error || "API returned an error.");
+            updateUI(apiData, stationInfo.dataType);
+        } catch (error) {
+            console.error(`Failed to fetch data for station ${currentStationId}:`, error);
+            document.getElementById('line_chart_div').innerHTML = `<div class="flex items-center justify-center h-full text-red-500 font-medium">Failed to load data. ${error.message}</div>`;
+        }
+    }
+
+    function setupSwitcher() {
+        document.querySelectorAll('.station-switcher').forEach(button => {
+            button.addEventListener('click', () => {
+                currentStationId = button.dataset.station;
+                document.querySelectorAll('.station-switcher').forEach(btn => btn.classList.remove('active'));
+                button.classList.add('active');
+                resetDisplayToLoading();
+                fetchSensorData();
+            });
+        });
+    }
+    
+    setInterval(fetchSensorData, 30000); // Auto-refresh every 30 seconds
+</script>
+
+</body>
+</html>
